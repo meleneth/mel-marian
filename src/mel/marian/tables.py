@@ -20,8 +20,7 @@ class ShowDB(object):
     db_filename = filename_safety("%s.sqlite" % (seriesname))
     cls.db_existed = os.path.exists(db_filename)
     engine = create_engine("sqlite:///%s" % db_filename, echo=echo)
-    if not cls.db_existed:
-      Base.metadata.create_all(engine)
+    Base.metadata.create_all(engine)
     Session.configure(bind=engine)
     cls.session = Session()
   @classmethod

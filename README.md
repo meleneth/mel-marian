@@ -28,9 +28,32 @@ or completed file moves are not undone. Review the proposed filenames before
 confirming a rename.
 
 Marian now uses Questionary (with prompt_toolkit 3) rather than PyInquirer.
-Existing SQLite episode guides are retained. Guide fetching still uses the
-original legacy tv.com scraper; fetching fresh guides from a modern
-provider is not part of this update.
+Existing SQLite episode guides are retained. If a local guide is missing
+or empty, Marian fetches the numbered episodes from the [TVmaze API](https://www.tvmaze.com/api).
+No API key is needed.
+
+To fetch or extend a guide explicitly (without renaming any files):
+
+```sh
+fetch-episode-guide "The Big Bang Theory"
+```
+
+If multiple shows match, Marian lists their IDs. Pass the intended ID (for
+example, 66 for The Big Bang Theory), keeping the local name the same as the
+series directory:
+
+```sh
+fetch-episode-guide "The Big Bang Theory" --show-id 66
+# Or, when starting a rename with no cached guide:
+episode-guide-rename --show-id 66
+```
+
+The import only adds missing numbered episodes, preserving existing
+episode names and other metadata. Unnumbered specials are excluded.
+TVmaze episode data is licensed under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/);
+Marian credits TVmaze and prints the source show URL when fetching.
+Redistributed TVmaze-derived data must retain attribution and comply with
+the ShareAlike terms.
 
 ## Development
 

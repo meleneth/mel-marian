@@ -3,6 +3,8 @@ from mel.marian import Guesser
 class FilenameGuesser(Guesser):
   def guess(self, renamer, seriesinfo):
       guesses = renamer.guesses
+      if not guesses:
+        return
       for episode in seriesinfo.episodes:
         prospective_filename = seriesinfo.episode_filename(episode, guesses[0].extension)
         for guess in guesses:

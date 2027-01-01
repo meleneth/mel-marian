@@ -1,8 +1,8 @@
 from setuptools import setup, find_packages
 
 setup(name='mel-marian',
-  version='0.0.2',
-  description='Utilities to help rename media files according to their tv.com entries',
+  version='0.0.3',
+  description='Utilities to help rename media files using TVmaze episode guides',
   author='Meleneth',
   author_email='meleneth@gmail.com',
   license='GPL',

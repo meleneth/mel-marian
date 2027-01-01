@@ -1,76 +1,147 @@
+"""Fetch numbered episode guides from the TVmaze public API."""
 import datetime
-import re
 import logging
 import time
-import json
 
 import requests
 from bs4 import BeautifulSoup
 
 from mel.marian.tables import ShowDB, Show, Season, Episode
 
+
+class GuideFetchError(RuntimeError):
+  """A guide could not be fetched or safely imported."""
+
+
 class GuideFetcher(object):
+  base_url = "https://api.tvmaze.com"
+  timeout = (5, 20)
+  max_attempts = 3
+
   def __init__(self):
     self.episodes = []
-    self.base_url = "http://www.tv.com"
+    self.source_url = None
 
-  def fetch_and_parse_url(self, url):
-    time.sleep(10)
-    url = "%s%s" % (self.base_url, url)
-    logger = logging.getLogger()
-    logger.info(url)
-    page = requests.get(url)
-    soup = BeautifulSoup(page.text, 'html.parser')
-    return soup
+  def fetch_json(self, path, params=None):
+    url = self.base_url + path
+    for attempt in range(self.max_attempts):
+      try:
+        response = requests.get(
+          url, params=params, timeout=self.timeout,
+          headers={"User-Agent": "mel-marian/0.0.3 (https://github.com/meleneth/mel-marian)"},
+        )
+        if response.status_code in (429, 500, 502, 503, 504) and attempt + 1 < self.max_attempts:
+          delay = 2 ** attempt
+          retry_after = response.headers.get("Retry-After")
+          if retry_after:
+            # Do not hammer a rate-limited service or wait indefinitely.
+            if not retry_after.isdigit() or int(retry_after) > 10:
+              response.raise_for_status()
+            delay = max(delay, int(retry_after))
+          time.sleep(delay)
+          continue
+        response.raise_for_status()
+        return response.json()
+      except (requests.RequestException, ValueError) as error:
+        raise GuideFetchError(f"TVmaze request failed: {url}: {error}") from error
 
-  def find_guide(self, name):
-    soup = self.fetch_and_parse_url("/search?q=%s" % (name.replace(" ", "%20")))
-    url = self.parse_search_result(soup)
-    soup = self.fetch_and_parse_url(url)
-    season_urls = self.parse_series(soup, url)
-    for url in season_urls:
-      soup = self.fetch_and_parse_url(url)
-      self.parse_season(soup)
+  def resolve_show(self, name, show_id=None):
+    if show_id is not None:
+      if not isinstance(show_id, int) or show_id <= 0:
+        raise GuideFetchError("TVmaze show ID must be a positive integer.")
+      return self.fetch_json(f"/shows/{show_id}")
+    results = self.fetch_json("/search/shows", params={"q": name})
+    if not results:
+      raise GuideFetchError(f"No TVmaze matches for {name!r}.")
+    shows = [result["show"] for result in results]
+    exact = [show for show in shows if show["name"].casefold() == name.casefold()]
+    candidates = exact or shows
+    if len(candidates) == 1:
+      return candidates[0]
+    options = "; ".join(
+      f'{show["name"]} ({(show.get("premiered") or "unknown")[:4]}, ID {show["id"]})'
+      for show in candidates[:10]
+    )
+    raise GuideFetchError(f"Ambiguous TVmaze match for {name!r}: {options}. Use --show-id.")
+
+  def find_guide(self, name, show_id=None):
+    self.episodes = []
+    self.source_url = None
+    try:
+      show = self.resolve_show(name, show_id)
+      records = self.fetch_json(f'/shows/{show["id"]}/episodes')
+      if not isinstance(records, list):
+        raise GuideFetchError("TVmaze returned an invalid episode list.")
+      episodes = []
+      seen = set()
+      for record in records:
+        season_no = record["season"]
+        episode_no = record["number"]
+        # Unnumbered specials have no stable SxxExx filename.
+        if episode_no is None:
+          continue
+        if type(season_no) is not int or type(episode_no) is not int or season_no < 1 or episode_no < 1:
+          raise GuideFetchError("TVmaze returned an invalid season or episode number.")
+        key = (season_no, episode_no)
+        if key in seen:
+          raise GuideFetchError(f"TVmaze returned duplicate episode S{season_no:02}E{episode_no:02}.")
+        seen.add(key)
+        title = record["name"]
+        if not isinstance(title, str) or not title.strip():
+          raise GuideFetchError("TVmaze returned an episode without a title.")
+        air_date = record.get("airdate")
+        date = datetime.date.fromisoformat(air_date) if air_date else None
+        episodes.append({
+          "show_name": show["name"],
+          "season_no": season_no,
+          "episode_no": episode_no,
+          "name": title,
+          "air_date": datetime.datetime.combine(date, datetime.time()) if date else None,
+          "description": BeautifulSoup(record.get("summary") or "", "html.parser").get_text(" ", strip=True),
+        })
+      if not episodes:
+        raise GuideFetchError(f"No numbered episodes found for {name!r}.")
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+      raise GuideFetchError(f"Invalid TVmaze guide data for {name!r}: {error}") from error
+    self.episodes = sorted(episodes, key=lambda episode: (episode["season_no"], episode["episode_no"]))
+    self.source_url = show.get("url") or f'https://www.tvmaze.com/shows/{show["id"]}'
+    logging.info("Episode data from TVmaze: %s (CC BY-SA)", self.source_url)
+    return self.episodes
 
   def save_guide_db(self, name):
-    logger = logging.getLogger()
-    show = Show.find_or_create(name=name)
-    for episode in self.episodes:
-      season = show.season_find_or_create(season_no=episode['season_no'])
-      logger.info("Parsing date %s", episode['air_date'])
-      air_date = None
-      try:
-        air_date = datetime.datetime.strptime(episode['air_date'], '%m/%d/%y').date()
-      except Exception:
-        pass
-      season.episode_find_or_create(episode_no=episode['episode_no'], name=episode['name'], air_date=air_date, description=episode['description'])
-    ShowDB.commit()
-
-  def parse_search_result(self, soup):
-    logger = logging.getLogger()
-    links = soup.find_all("a")
-    links = list(filter(lambda x: re.search("Episode Guide", x.text), soup.find_all('a')))
-    episode_guide_url = links[0]["href"]
-    return episode_guide_url
-
-  def parse_series(self, soup, url):
-    div = soup.find_all("div", class_="_col_a1")[0]
-    return list(filter(lambda x: x != url, [x["href"] for x in div.find_all("a")]))
-
-  def parse_season(self, soup):
-    (title, season) = soup.find_all("title")[0].text.strip().split(" - ")[0:2]
+    """Append missing numbered episodes transactionally, preserving local edits."""
+    if not self.episodes:
+      raise GuideFetchError("No fetched episode guide to save.")
+    session = ShowDB.session
+    added = 0
     try:
-      season = int(season.replace("Season ", ""))
-    except Exception:
-      pass
-    episodes = [x.parent for x in soup.find_all("div", class_="description")]
-    for episode in episodes:
-      info = {}
-      info["show_name"] = title
-      info['season_no'] = season or 1
-      info['name'] = episode.find("a", class_="title").text.strip()
-      info['air_date'] = episode.find("div", class_="date").text.strip()
-      info['description'] = episode.find("div", class_="description").text.strip()
-      info['episode_no'] = int(episode.find("div", class_="ep_info").text.strip().replace("Episode ", ""))
-      if info['episode_no']:
-        self.episodes.append(info)
+      show = Show.find(name=name)
+      if show is None:
+        show = Show(name=name)
+        session.add(show)
+        session.flush()
+      seasons = {season.season_no: season for season in show.seasons}
+      existing = {
+        (season.season_no, episode.episode_no)
+        for season in show.seasons for episode in season.episodes
+      }
+      for episode in self.episodes:
+        season_no = episode["season_no"]
+        key = (season_no, episode["episode_no"])
+        if key in existing:
+          continue
+        if season_no not in seasons:
+          seasons[season_no] = Season(show=show, season_no=season_no)
+          session.add(seasons[season_no])
+        session.add(Episode(
+          season=seasons[season_no], episode_no=episode["episode_no"],
+          name=episode["name"], air_date=episode["air_date"],
+          description=episode["description"],
+        ))
+        existing.add(key)
+        added += 1
+      session.commit()
+    except BaseException:
+      session.rollback()
+      raise
+    return added

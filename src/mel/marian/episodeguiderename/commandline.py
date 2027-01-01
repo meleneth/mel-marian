@@ -9,10 +9,22 @@ from questionary import unsafe_prompt as prompt
 
 from mel.marian import GuideFetcher, EpisodeRenamer, SeriesInfo, EpisodeGuess
 from mel.marian.tables import ShowDB, Show, Season, Episode
+from mel.marian.GuideFetcher import GuideFetchError
 from mel.marian.episodeguiderename.interactive_meta_edit import InteractiveMetaEdit
 from mel.marian.episodeguiderename.interactive_season_rename import InteractiveSeasonRename
 
+def ensure_guide(seriesname, show_id=None):
+  show = Show.find(name=seriesname)
+  if show is not None and any(season.episodes for season in show.seasons):
+    logging.info("Found series info DB")
+    return
+  fetcher = GuideFetcher()
+  fetcher.find_guide(seriesname, show_id=show_id)
+  fetcher.save_guide_db(seriesname)
+
+
 def entry_edit(args, seriesname):
+  ensure_guide(seriesname, args.show_id)
   logger = logging.getLogger()
   interactive = InteractiveMetaEdit()
   interactive.set_seriesname(seriesname)
@@ -25,6 +37,7 @@ def entry_edit(args, seriesname):
       answer['choice']()
 
 def entry_season_rename(args, seriesname):
+  ensure_guide(seriesname, args.show_id)
   logger = logging.getLogger()
   interactive = InteractiveSeasonRename()
   interactive.set_seriesname(seriesname)
@@ -38,12 +51,7 @@ def entry_season_rename(args, seriesname):
 
 def entry_default(args, seriesname):
   logger = logging.getLogger()
-  if ShowDB.db_existed:
-   logger.info("Found series info DB")
-  else:
-    fetcher = GuideFetcher()
-    fetcher.find_guide(seriesname)
-    fetcher.save_guide_db(seriesname)
+  ensure_guide(seriesname, args.show_id)
   seriesinfo = SeriesInfo(seriesname).load_show()
   seriesinfo.interactive_db_audit_seriesdata()
   seriesinfo.load_episodes()
@@ -57,6 +65,7 @@ def entry_default(args, seriesname):
 def get_parser():
   parser = argparse.ArgumentParser(description='a program to do great things')
   parser.set_defaults(func=entry_default)
+  parser.add_argument('--show-id', type=int, help='Select a specific TVmaze show ID when fetching a missing guide')
   subparsers = parser.add_subparsers(help='sub-command help')
 
   renamer_edit_parser = subparsers.add_parser('edit', help='')
@@ -91,3 +100,7 @@ def main():
     ShowDB.session.rollback()
     logger.info("Cancelled.")
     return 130
+  except GuideFetchError as error:
+    ShowDB.session.rollback()
+    logger.error("%s", error)
+    return 1
