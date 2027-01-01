@@ -4,7 +4,7 @@ import os.path
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.orm.session import sessionmaker
-from sqlalchemy.ext.declarative import declarative_base, declared_attr
+from sqlalchemy.orm import declarative_base
 from sqlalchemy import create_engine
 
 from mel.marian.util import filename_safety

@@ -1,8 +1,9 @@
 import os
 import os.path
 import re
+import logging
 
-from PyInquirer import prompt, print_json, Separator
+from questionary import unsafe_prompt as prompt
 from tabulate import tabulate
 
 from mel.marian.EpisodeGuess import EpisodeGuess
@@ -53,7 +54,7 @@ class EpisodeRenamer(object):
 
   def confirm_and_move_files(self):
     questions = [{
-      'type': 'list',
+      'type': 'select',
       'name': 'move_files',
       'message': 'Move files',
       'choices': ['No', 'Yes']
@@ -70,7 +71,7 @@ class EpisodeRenamer(object):
         logging.info("No change for %s" % (source))
         continue
       if os.path.exists(destination):
-        logging.info("Destination already exists - ignoring" % (destination))
+        logging.info("Destination already exists - ignoring %s", destination)
         continue
       os.rename(source, destination)
 

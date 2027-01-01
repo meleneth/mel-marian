@@ -5,7 +5,7 @@ import sys
 import os
 
 from tabulate import tabulate
-from PyInquirer import prompt, print_json, Separator
+from questionary import unsafe_prompt as prompt
 
 from mel.marian import GuideFetcher, EpisodeRenamer, SeriesInfo, EpisodeGuess
 from mel.marian.tables import ShowDB, Show, Season, Episode
@@ -81,9 +81,13 @@ def main():
   seriesname = os.path.basename(cwd)
   logger.info("Using '%s' as series name" % (seriesname))
 
-  ShowDB.connect(seriesname)
-
   parser = get_parser()
   args = parser.parse_args()
+  ShowDB.connect(seriesname)
 
-  args.func(args, seriesname)
+  try:
+    args.func(args, seriesname)
+  except (KeyboardInterrupt, EOFError):
+    ShowDB.session.rollback()
+    logger.info("Cancelled.")
+    return 130

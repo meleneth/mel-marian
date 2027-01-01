@@ -1,7 +1,7 @@
 import logging
 from functools import partial
 
-from PyInquirer import prompt, print_json, Separator
+from questionary import unsafe_prompt as prompt
 from statemachine import StateMachine, State
 from tabulate import tabulate
 
@@ -87,7 +87,7 @@ class InteractiveMetaEdit(StateMachine):
 
   def q(self, message, choices):
     self.question = [{
-      'type': 'list',
+      'type': 'select',
       'name': 'choice',
       'message': message,
       'choices': choices
@@ -154,7 +154,7 @@ class InteractiveMetaEdit(StateMachine):
 
   def on_enter_edit_episode_name(self):
     question = [{
-      'type': 'input',
+      'type': 'text',
       'name': 'episode_name',
       'default': self.selected_episode.name,
       'message': "episode name"
@@ -166,7 +166,7 @@ class InteractiveMetaEdit(StateMachine):
 
   def on_enter_edit_episode_episode_no(self):
     question = [{
-      'type': 'input',
+      'type': 'text',
       'name': 'episode_no',
       'default': str(self.selected_episode.episode_no),
       'message': "episode number"
@@ -186,7 +186,7 @@ class InteractiveMetaEdit(StateMachine):
     choices.append({'name': 'go back to episode operation select', 'value': self.go_back})
 
     question = [{
-      'type': 'list',
+      'type': 'select',
       'name': 'choice',
       'message': "Select season to move the episode to",
       'choices': choices

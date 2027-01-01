@@ -3,7 +3,7 @@ import logging
 
 from sqlalchemy import func
 from tabulate import tabulate
-from PyInquirer import prompt, print_json, Separator
+from questionary import unsafe_prompt as prompt
 
 from mel.marian.util import filename_safety
 from mel.marian.tables import ShowDB, Show, Season, Episode
@@ -26,6 +26,7 @@ class SeriesInfo(object):
     return self
   def interactive_db_audit_seriesdata(self):
     logger = logging.getLogger()
+    needs_commit = False
     for season in self.show.seasons:
       results = (ShowDB.session.query(
         Episode.episode_no,
@@ -35,12 +36,11 @@ class SeriesInfo(object):
         .filter(Episode.season_id == season.id)
         .all()
       )
-      needs_commit = False
       for result in results:
         logger.info(result)
         dupes = ShowDB.session.query(Episode).filter(Episode.season_id == season.id, Episode.episode_no == result[0]).all()
         question = [{
-          'type': 'list',
+          'type': 'select',
           'name': 'episode_id',
           'message': 'Please select the episode to keep',
           'choices': [{'name': episode.name, 'value': episode.id} for episode in dupes]

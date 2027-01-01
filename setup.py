@@ -1,15 +1,19 @@
 from setuptools import setup, find_packages
 
 setup(name='mel-marian',
-  version='0.0.1dev',
+  version='0.0.2',
   description='Utilities to help rename media files according to their tv.com entries',
   author='Meleneth',
   author_email='meleneth@gmail.com',
   license='GPL',
   packages=find_packages('src'),
   package_dir={'': 'src'},
-  install_requires=['requests', 'beautifulsoup4', 'PyInquirer', 'tabulate', 'python-statemachine', 'pymediainfo'],
-  tests_require=['pytest', 'pytest-cov'],
+  python_requires='>=3.10',
+  install_requires=[
+    'requests', 'beautifulsoup4', 'questionary>=2.1,<3', 'tabulate',
+    'python-statemachine>=2.6,<3', 'pymediainfo', 'SQLAlchemy>=2,<3'
+  ],
+  extras_require={'test': ['pytest', 'pytest-cov', 'flexmock']},
   entry_points = {
     'console_scripts': [
       'fetch-episode-guide=mel.marian.fetchepisodeguide.commandline:main',

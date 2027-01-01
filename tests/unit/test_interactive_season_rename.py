@@ -1,7 +1,7 @@
 import os
 import os.path
 
-import flexmock
+from flexmock import flexmock
 from bs4 import BeautifulSoup
 
 from mel.marian.episodeguiderename.commandline import get_parser

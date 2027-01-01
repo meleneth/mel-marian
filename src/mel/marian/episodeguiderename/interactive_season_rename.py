@@ -5,7 +5,6 @@ import sys
 import os
 import subprocess
 
-from PyInquirer import prompt, print_json, Separator
 from statemachine import StateMachine, State
 from tabulate import tabulate
 
@@ -31,7 +30,7 @@ class InteractiveSeasonRename(StateMachine):
 
   def q(self, message, choices):
     self.question = [{
-      'type': 'list',
+      'type': 'select',
       'name': 'choice',
       'message': message,
       'choices': choices
@@ -160,7 +159,7 @@ class InteractiveSeasonRename(StateMachine):
       if guess.confidence > 99:
         if guess.filename != guess.destination_filename:
           if os.path.exists(guess.destination_filename):
-            logging.info("Destination already exists - ignoring" % (guess.destination_filename))
+            logging.info("Destination already exists - ignoring %s", guess.destination_filename)
             continue
           os.rename(guess.filename, guess.destination_filename)
           guess.filename = guess.destination_filename
